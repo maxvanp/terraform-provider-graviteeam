@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `scripts/update-openapi.sh` builds `docs/openapi.yaml` from the `graviteeio/am-management-api:<version>` image. Raw files on `gravitee-io/gravitee-access-management` return 404.
+- `scripts/update-openapi.sh` builds `docs/openapi.yaml` from the `graviteeio/am-management-api:<version>` image. The manifest digest is verified, and `make check-openapi-generator` checks the committed generator jar. Raw files on `gravitee-io/gravitee-access-management` return 404.
 
 ## [0.2.1] - 2026-11-12
 

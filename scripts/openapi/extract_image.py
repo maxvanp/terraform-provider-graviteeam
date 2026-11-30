@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Extract graviteeio/am-management-api:<version> from Docker Hub.
+"""Resolve and extract graviteeio/am-management-api from Docker Hub.
 
-The Management API image is published as a multi-arch OCI index. This downloads
-the linux layer for the current machine and unpacks it. No Docker daemon is
-required. Blob digests are checked before extraction.
+The image is a multi-arch OCI index. Every manifest body is hashed and compared
+with the registry Docker-Content-Digest, and each layer blob is hashed against
+the digest listed in the manifest.
+
+    extract_image.py resolve <version> [sha256:...]
+    extract_image.py extract <sha256:...> <destination>
+
+`resolve` prints the index digest for the tag. Pass an expected digest to
+refuse a tag that no longer points at that image. `extract` downloads that
+exact index, then the linux layers for this machine.
 """
 
 from __future__ import annotations
@@ -54,25 +61,43 @@ def token() -> str:
     with urllib.request.urlopen(url, timeout=60) as response:
         payload = json.load(response)
     value = payload.get("token")
-    if not value:
+    if not isinstance(value, str) or not value:
         fail("Docker Hub did not return a pull token")
     return value
 
 
-def fetch_json(url: str, auth: str, accept: str) -> dict:
+def fetch_manifest(ref: str, auth: str, accept: str) -> tuple[bytes, str]:
     request = urllib.request.Request(
-        url,
+        f"{REGISTRY}/v2/{REPO}/manifests/{ref}",
         headers={"Authorization": f"Bearer {auth}", "Accept": accept},
     )
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            return json.load(response)
+            body = response.read()
+            header = response.headers.get("Docker-Content-Digest")
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")[:300]
-        fail(f"GET {url} returned HTTP {exc.code}: {body}")
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        fail(f"GET manifests/{ref} returned HTTP {exc.code}: {detail}")
+    actual = "sha256:" + hashlib.sha256(body).hexdigest()
+    if header and header != actual:
+        fail(f"manifest {ref} Docker-Content-Digest is {header}, body hashes to {actual}")
+    if ref.startswith("sha256:") and ref != actual:
+        fail(f"manifest {ref} body hashes to {actual}")
+    return body, actual
 
 
-def select_manifest(index: dict, auth: str, version: str) -> dict:
+def load_manifest(ref: str, auth: str, accept: str) -> tuple[dict, str]:
+    body, digest = fetch_manifest(ref, auth, accept)
+    try:
+        parsed = json.loads(body)
+    except json.JSONDecodeError as exc:
+        fail(f"manifest {ref} is not JSON: {exc}")
+    if not isinstance(parsed, dict):
+        fail(f"manifest {ref} is not a JSON object")
+    return parsed, digest
+
+
+def platform_manifest(index: dict, auth: str, version: str) -> dict:
     if "layers" in index:
         return index
     manifests = index.get("manifests") or []
@@ -81,11 +106,16 @@ def select_manifest(index: dict, auth: str, version: str) -> dict:
         fail(f"unsupported machine architecture {os.uname().machine}")
     for item in manifests:
         platform = item.get("platform") or {}
-        if platform.get("os") == "linux" and platform.get("architecture") == arch:
-            digest = item.get("digest")
-            if not digest:
-                fail("platform manifest has no digest")
-            return fetch_json(f"{REGISTRY}/v2/{REPO}/manifests/{digest}", auth, ACCEPT_MANIFEST)
+        if platform.get("os") != "linux" or platform.get("architecture") != arch:
+            continue
+        digest = item.get("digest")
+        if not isinstance(digest, str) or not digest.startswith("sha256:"):
+            fail("platform manifest has no sha256 digest")
+        manifest, actual = load_manifest(digest, auth, ACCEPT_MANIFEST)
+        if actual != digest:
+            fail(f"platform manifest {digest} body hashes to {actual}")
+        print(f"linux/{arch} manifest {actual}", file=sys.stderr)
+        return manifest
     fail(f"graviteeio/am-management-api:{version} has no linux/{arch} image")
 
 
@@ -98,13 +128,16 @@ def download_blob(auth: str, digest: str, dest) -> None:
         headers={"Authorization": f"Bearer {auth}"},
     )
     digest_hash = hashlib.sha256()
-    with urllib.request.urlopen(request, timeout=300) as response:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            digest_hash.update(chunk)
-            dest.write(chunk)
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                digest_hash.update(chunk)
+                dest.write(chunk)
+    except urllib.error.HTTPError as exc:
+        fail(f"blob {digest} returned HTTP {exc.code}")
     actual = digest_hash.hexdigest()
     if actual != hexdigest:
         fail(f"blob {digest} checksum mismatch ({actual})")
@@ -155,22 +188,33 @@ def remove(path: str) -> None:
         os.rmdir(path)
 
 
-def main() -> None:
-    if len(sys.argv) != 3:
-        fail("usage: extract_image.py <version> <destination>")
-    version, destination = sys.argv[1], sys.argv[2]
+def resolve(version: str, expected: str | None) -> str:
+    auth = token()
+    _body, digest = fetch_manifest(version, auth, ACCEPT_INDEX)
+    if expected and expected != digest:
+        fail(f"graviteeio/am-management-api:{version} is {digest}, want {expected}")
+    return digest
+
+
+def extract(index_digest: str, destination: str) -> None:
+    if not index_digest.startswith("sha256:"):
+        fail(f"extract requires an index digest, got {index_digest}")
     os.makedirs(destination, exist_ok=True)
     auth = token()
-    index = fetch_json(f"{REGISTRY}/v2/{REPO}/manifests/{version}", auth, ACCEPT_INDEX)
-    manifest = select_manifest(index, auth, version)
+    index, actual = load_manifest(index_digest, auth, ACCEPT_INDEX)
+    if actual != index_digest:
+        fail(f"index {index_digest} body hashes to {actual}")
+    manifest = platform_manifest(index, auth, index_digest)
     layers = manifest.get("layers") or []
     if not layers:
-        fail(f"graviteeio/am-management-api:{version} manifest has no layers")
+        fail(f"manifest {index_digest} has no layers")
     for index_number, layer in enumerate(layers, start=1):
         digest = layer.get("digest")
         size = layer.get("size", 0)
+        if not isinstance(digest, str):
+            fail(f"layer {index_number} has no digest")
         print(
-            f"extracting layer {index_number}/{len(layers)} ({size} bytes)",
+            f"extracting layer {index_number}/{len(layers)} ({size} bytes) {digest}",
             file=sys.stderr,
         )
         with tempfile.NamedTemporaryFile(prefix="am-layer-", suffix=".tar.gz") as blob:
@@ -181,6 +225,25 @@ def main() -> None:
     libs = os.path.join(destination, "opt/graviteeio-am-management-api/lib")
     if not os.path.isfile(java) or not os.path.isdir(libs):
         fail("image does not contain the Management API runtime and libraries")
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        fail("usage: extract_image.py resolve <version> [sha256:...]\n"
+             "       extract_image.py extract <sha256:...> <destination>")
+    command = sys.argv[1]
+    if command == "resolve":
+        if len(sys.argv) not in (3, 4):
+            fail("usage: extract_image.py resolve <version> [sha256:...]")
+        expected = sys.argv[3] if len(sys.argv) == 4 else None
+        print(resolve(sys.argv[2], expected))
+        return
+    if command == "extract":
+        if len(sys.argv) != 4:
+            fail("usage: extract_image.py extract <sha256:...> <destination>")
+        extract(sys.argv[2], sys.argv[3])
+        return
+    fail(f"unknown command {command}")
 
 
 if __name__ == "__main__":

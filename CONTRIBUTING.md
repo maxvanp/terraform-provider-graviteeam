@@ -64,7 +64,7 @@ The Compose stack includes a local JWKS fixture for trust-domain tests. Its publ
 
 ### Refresh the bundled OpenAPI reference
 
-`./scripts/update-openapi.sh` generates the snapshot from `graviteeio/am-management-api:<version>` (Docker when it is available, otherwise a Docker Hub pull of that image). The default version is the current compatibility target.
+`./scripts/update-openapi.sh` generates the snapshot from `graviteeio/am-management-api:<version>` (Docker when it is available, otherwise a Docker Hub pull of that image). The tag is resolved to a verified manifest digest. Pass `sha256:...` as the second argument to require that digest. `make check-openapi-generator` checks the committed generator jar. The default version is the current compatibility target.
 
 ```bash
 ./scripts/update-openapi.sh
