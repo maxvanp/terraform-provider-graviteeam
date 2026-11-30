@@ -26,11 +26,10 @@
 # hash to the registry Docker-Content-Digest, and an optional pin refuses a
 # moved tag: `./scripts/update-openapi.sh 4.13.8 sha256:...` or
 # `./scripts/update-openapi.sh 4.13.8@sha256:...`. Docker then runs that digest.
-# Without Docker, scripts/openapi/extract_image.py downloads the same index and
-# checks every layer blob. The image JRE is a musl Temurin build, so that path
-# needs /lib/ld-musl-*.so.1 (package "musl") on a glibc host. Docker stays the
-# preferred path; the registry extract remains so the refresh works where no
-# daemon is available.
+# Without Docker, and only on Linux, scripts/openapi/extract_image.py downloads
+# the same index and checks every layer blob. The image JRE is a Linux musl
+# Temurin build: a glibc host needs /lib/ld-musl-*.so.1 (package "musl"), and
+# macOS or Windows cannot run it. Those hosts need Docker.
 #
 # Rebuild scripts/openapi/generate-openapi.jar after changing GenerateOpenApi.java.
 # Compile against the image jars with a JDK, then refresh the checksum:
@@ -71,6 +70,15 @@ work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 body="${work}/openapi.yaml"
 
+use_docker=0
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  use_docker=1
+elif [[ "$(uname -s)" != "Linux" ]]; then
+  echo "Docker is required to refresh the OpenAPI snapshot on $(uname -s)." >&2
+  echo "The ${image_repo} runtime is a Linux image, so the registry fallback cannot execute it here." >&2
+  exit 1
+fi
+
 if [[ -n "${pin}" ]]; then
   image_digest="$(python3 "${generator_dir}/extract_image.py" resolve "${version}" "${pin}")"
 else
@@ -104,7 +112,7 @@ generate_from_registry() {
   "${java}" -cp "${classpath}" GenerateOpenApi "${body}"
 }
 
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+if [[ "${use_docker}" == 1 ]]; then
   echo "Generating docs/openapi.yaml from ${image} with Docker"
   generate_with_docker
 else
