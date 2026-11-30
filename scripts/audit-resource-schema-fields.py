@@ -178,7 +178,7 @@ AUDITS = [
             "scim": "advanced domain patch section managed through settings_json",
             "secretSettings": "advanced domain patch section managed through settings_json",
             "selfServiceAccountManagementSettings": "advanced domain patch section managed through settings_json",
-            "tokenExchangeSettings": "advanced domain patch section managed through settings_json",
+            "tokenExchangeSettings": "advanced domain patch section managed through settings_json and preserved on domain update, including allowRefreshTokensFromOtherClients",
             "uma": "advanced domain patch section managed through settings_json",
             "vhostMode": "advanced domain patch field managed through settings_json",
             "vhosts": "advanced domain patch section managed through settings_json",

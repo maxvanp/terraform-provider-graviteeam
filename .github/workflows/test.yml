@@ -75,6 +75,7 @@ jobs:
           go-version-file: go.mod
           check-latest: true
           cache: true
+      - run: make check-openapi-generator
       - run: go test ./... -v -timeout 10m
 
   acceptance-test:

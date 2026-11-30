@@ -52,6 +52,9 @@ lint:
 	$(TOOL_ENV) $(GOLANGCI_LINT) run --timeout $(LINT_TIMEOUT)
 	$(TOOL_ENV) $(GOLANGCI_LINT) fmt --diff
 
+check-openapi-generator:
+	sha256sum -c scripts/openapi/generate-openapi.jar.sha256
+
 test: coverage-audit
 	$(GO) test ./... -v $(TESTARGS) -timeout 120m
 
@@ -91,4 +94,4 @@ docs-check: docs-tool
 	rm -f "$$log"
 	@git diff --exit-code -- docs/index.md docs/resources docs/data-sources || (echo "generated docs are out of date; run 'make docs' and commit the generated changes" && exit 1)
 
-.PHONY: build install clean fmt vet coverage-audit local-gap-probe release-check lint test testacc coverage-baseline verify-local docs-tool docs docs-check
+.PHONY: build install clean fmt vet coverage-audit local-gap-probe release-check lint test testacc coverage-baseline verify-local docs-tool docs docs-check check-openapi-generator
