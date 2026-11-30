@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Acceptance stack and documented target bumped to Gravitee AM 4.13.6.
+- Upgrade the test-only dependency `github.com/stretchr/testify` from v1.11.1 to v1.12.1
 
 ## [0.2.1] - 2026-11-12
 
