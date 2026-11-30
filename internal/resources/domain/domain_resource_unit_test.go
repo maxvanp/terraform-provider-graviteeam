@@ -143,6 +143,9 @@ func TestDomainBuildUpdateBodyMergesCurrentPatchFields(t *testing.T) {
 				"securityProfileSettings": {
 					"enablePlainFapi": true
 				}
+			},
+			"tokenExchangeSettings": {
+				"enabled": true
 			}
 		}`),
 		OIDC: &OIDCModel{
@@ -181,6 +184,11 @@ func TestDomainBuildUpdateBodyMergesCurrentPatchFields(t *testing.T) {
 			"identifierFirstEnabled": false,
 			"preservedLoginSetting":  true,
 		},
+		"tokenExchangeSettings": map[string]interface{}{
+			"enabled":                            false,
+			"allowImpersonation":                 true,
+			"allowRefreshTokensFromOtherClients": false,
+		},
 	}
 
 	body, err := resource.buildUpdateBody(plan, current)
@@ -208,6 +216,13 @@ func TestDomainBuildUpdateBodyMergesCurrentPatchFields(t *testing.T) {
 	}
 	if _, ok := body["uma"]; !ok {
 		t.Fatal("expected uma settings to be preserved")
+	}
+	tokenExchange := body["tokenExchangeSettings"].(map[string]interface{})
+	if tokenExchange["enabled"] != true {
+		t.Fatalf("expected settings_json to override token exchange enabled, got %#v", tokenExchange)
+	}
+	if tokenExchange["allowRefreshTokensFromOtherClients"] != false || tokenExchange["allowImpersonation"] != true {
+		t.Fatalf("expected unmanaged token exchange settings to be preserved, got %#v", tokenExchange)
 	}
 
 	oidc := body["oidc"].(map[string]interface{})
@@ -306,6 +321,10 @@ func TestDomainCRUDUsesPatchMergeAndDerivesDefaultIDP(t *testing.T) {
 					"forgotPasswordEnabled":  false,
 					"identifierFirstEnabled": true,
 					"preservedLoginSetting":  true,
+				},
+				"tokenExchangeSettings": map[string]interface{}{
+					"enabled":                            true,
+					"allowRefreshTokensFromOtherClients": false,
 				},
 			}))
 		case http.MethodPut:
@@ -435,6 +454,10 @@ func TestDomainCRUDUsesPatchMergeAndDerivesDefaultIDP(t *testing.T) {
 	loginSettings := updateBody["loginSettings"].(map[string]interface{})
 	if loginSettings["forgotPasswordEnabled"] != true || loginSettings["preservedLoginSetting"] != true {
 		t.Fatalf("update login settings = %#v", loginSettings)
+	}
+	tokenExchange := updateBody["tokenExchangeSettings"].(map[string]interface{})
+	if tokenExchange["enabled"] != true || tokenExchange["allowRefreshTokensFromOtherClients"] != false {
+		t.Fatalf("update token exchange settings = %#v", tokenExchange)
 	}
 }
 

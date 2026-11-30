@@ -64,6 +64,8 @@ The Compose stack includes a local JWKS fixture for trust-domain tests. Its publ
 
 ### Refresh the bundled OpenAPI reference
 
+`./scripts/update-openapi.sh` generates the snapshot from `graviteeio/am-management-api:<version>` (Docker when it is available, otherwise a Docker Hub pull of that image). The default version is the current compatibility target.
+
 ```bash
 ./scripts/update-openapi.sh
 ```

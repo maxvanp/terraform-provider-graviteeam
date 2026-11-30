@@ -9,10 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Domain updates keep unmanaged `tokenExchangeSettings`, including `allowRefreshTokensFromOtherClients` (AM 4.13.8, schema default true). Set token exchange settings through `settings_json`.
 - Acceptance stack and documented target bumped to Gravitee AM 4.13.8.
 - Refresh the bundled OpenAPI reference to 4.13.8. The snapshot still has 213 paths and 275 schemas. `TokenExchangeSettings` gains `allowRefreshTokensFromOtherClients`; provider resources are unchanged.
 - Acceptance stack and documented target bumped to Gravitee AM 4.13.6.
 - Upgrade the test-only dependency `github.com/stretchr/testify` from v1.11.1 to v1.12.1
+
+### Fixed
+
+- `scripts/update-openapi.sh` builds `docs/openapi.yaml` from the `graviteeio/am-management-api:<version>` image. Raw files on `gravitee-io/gravitee-access-management` return 404.
 
 ## [0.2.1] - 2026-11-12
 
