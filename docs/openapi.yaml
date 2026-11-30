@@ -17,7 +17,7 @@
 openapi: 3.0.1
 info:
   title: Gravitee.io - Access Management API
-  version: 4.13.6
+  version: 4.13.8
 servers:
 - url: /management
 security:
@@ -18803,6 +18803,16 @@ components:
           description: "Whether impersonation is allowed, where the issued token represents\
             \ the subject directly. At least one of allowImpersonation or allowDelegation\
             \ must be enabled."
+        allowRefreshTokensFromOtherClients:
+          type: boolean
+          default: true
+          description: "Whether a refresh token issued to another client of the domain\
+            \ is accepted as the subject or actor token. When disabled, a refresh\
+            \ token is only accepted from the client it was issued to. When enabled,\
+            \ the DPoP binding of a refresh token issued to another client is not\
+            \ enforced, since that client cannot hold the key, and any client of\
+            \ the domain with the token-exchange grant can redeem a refresh token\
+            \ it obtains. Disabling it is recommended."
         allowedActorTokenTypes:
           type: array
           description: Token types accepted as the actor token when delegating.

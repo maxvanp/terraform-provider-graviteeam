@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Acceptance stack and documented target bumped to Gravitee AM 4.13.6.
+- Acceptance stack and documented target bumped to Gravitee AM 4.13.8.
+- Refresh the bundled OpenAPI reference to 4.13.8. The snapshot still has 213 paths and 275 schemas. The only schema change from 4.13.6 is `TokenExchangeSettings.allowRefreshTokensFromOtherClients`, which stays inside domain `settings_json`, so provider resources are unchanged.
 
 ## [0.2.1] - 2026-11-12
 
