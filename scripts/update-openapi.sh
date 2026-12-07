@@ -18,14 +18,14 @@
 # (`make check-openapi-generator` fails if the jar drifts). The class cannot be
 # recompiled without the image jars, so CI checks that hash instead of rebuilding.
 # The Apache license header kept in docs/openapi.yaml is prepended afterwards.
-# `./scripts/update-openapi.sh 4.13.8` rewrites the committed snapshot. That 4.13.8
+# `./scripts/update-openapi.sh 4.14.0` rewrites the committed snapshot. That 4.14.0
 # snapshot was generated from
-# graviteeio/am-management-api@sha256:20fb96b697e9688f96f9a87cc7643e8f00ceb29a1f05d752eec4550e2b3ad73c.
+# graviteeio/am-management-api@sha256:3c629fd26917c99251b6c8e93e6d7c892f360bea4d256cfd878a239988fd5f9a.
 #
 # The tag is resolved to its multi-arch index digest. The manifest body must
 # hash to the registry Docker-Content-Digest, and an optional pin refuses a
-# moved tag: `./scripts/update-openapi.sh 4.13.8 sha256:...` or
-# `./scripts/update-openapi.sh 4.13.8@sha256:...`. Docker then runs that digest.
+# moved tag: `./scripts/update-openapi.sh 4.14.0 sha256:...` or
+# `./scripts/update-openapi.sh 4.14.0@sha256:...`. Docker then runs that digest.
 # Without Docker, and only on Linux, scripts/openapi/extract_image.py downloads
 # the same index and checks every layer blob. The image JRE is a Linux musl
 # Temurin build: a glibc host needs /lib/ld-musl-*.so.1 (package "musl"), and
@@ -42,7 +42,7 @@
 
 set -euo pipefail
 
-ref="${1:-4.13.8}"
+ref="${1:-4.14.0}"
 pin="${2:-${OPENAPI_IMAGE_DIGEST:-}}"
 if [[ "${ref}" == *@sha256:* ]]; then
   version="${ref%%@*}"

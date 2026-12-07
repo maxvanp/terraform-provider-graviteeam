@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Acceptance stack and documented target bumped to Gravitee AM 4.14.0 (#68, #67).
+- Refresh the bundled OpenAPI reference to 4.14.0. The snapshot still has 213 paths and grows from 275 schemas to 276. `ApplicationLightweightJwtSettings` is new. `Application` and `ClientSecret` gain read-only `key` and `managedBy`. `CertificateEntity` and `FilteredIdentityProviderInfo` gain `configurationReadable`. Provider resources are unchanged. Set lightweight JWT through `settings_json`.
 - Domain updates keep unmanaged `tokenExchangeSettings`, including `allowRefreshTokensFromOtherClients` (AM 4.13.8, schema default true). Set token exchange settings through `settings_json`.
 - Acceptance stack and documented target bumped to Gravitee AM 4.13.8.
 - Refresh the bundled OpenAPI reference to 4.13.8. The snapshot still has 213 paths and 275 schemas. `TokenExchangeSettings` gains `allowRefreshTokensFromOtherClients`; provider resources are unchanged.
