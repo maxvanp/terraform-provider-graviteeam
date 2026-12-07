@@ -17,7 +17,7 @@
 openapi: 3.0.1
 info:
   title: Gravitee.io - Access Management API
-  version: 4.13.8
+  version: 4.14.0
 servers:
 - url: /management
 security:
@@ -13174,12 +13174,17 @@ components:
           items:
             $ref: "#/components/schemas/ApplicationIdentityProvider"
           uniqueItems: true
+        key:
+          type: string
+          readOnly: true
         kind:
           type: string
           enum:
           - USER_EMBEDDED
           - HOSTED_DELEGATED
           - AUTONOMOUS
+        managedBy:
+          $ref: "#/components/schemas/ManagedBy"
         metadata:
           type: object
           additionalProperties:
@@ -13281,6 +13286,36 @@ components:
           format: int32
         selectionRule:
           type: string
+    ApplicationLightweightJwtSettings:
+      type: object
+      description: Restricts the JWT access token and the ID token returned to the
+        client to the reserved protocol claims and the allowlisted claims.
+      properties:
+        allowedAccessTokenClaims:
+          type: array
+          description: "Claim names kept in the access and refresh tokens in addition\
+            \ to the reserved claims. A listed claim is kept only if AM issues it.\
+            \ Names must be unique, must not have leading or trailing whitespace and\
+            \ must not contain control characters."
+          items:
+            type: string
+            maxLength: 128
+          uniqueItems: true
+        allowedIdTokenClaims:
+          type: array
+          description: "Claim names kept in the ID token in addition to the reserved\
+            \ claims. A listed claim is kept only if AM issues it. Names must be unique,\
+            \ must not have leading or trailing whitespace and must not contain control\
+            \ characters."
+          items:
+            type: string
+            maxLength: 128
+          uniqueItems: true
+        enabled:
+          type: boolean
+          default: false
+          description: Whether Lightweight JWT is enabled.
+      title: Application Lightweight JWT settings
     ApplicationOAuthSettings:
       type: object
       properties:
@@ -13373,6 +13408,8 @@ components:
           $ref: "#/components/schemas/JWKSet"
         jwksUri:
           type: string
+        lightweightJwtSettings:
+          $ref: "#/components/schemas/ApplicationLightweightJwtSettings"
         logoUri:
           type: string
         optInScopeSelection:
@@ -14011,6 +14048,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Application"
+        configurationReadable:
+          type: boolean
         createdAt:
           type: integer
           format: int64
@@ -14231,6 +14270,11 @@ components:
           description: Epoch timestamp in milliseconds.
         id:
           type: string
+        key:
+          type: string
+          readOnly: true
+        managedBy:
+          $ref: "#/components/schemas/ManagedBy"
         name:
           type: string
         secret:
@@ -15041,6 +15085,8 @@ components:
     FilteredIdentityProviderInfo:
       type: object
       properties:
+        configurationReadable:
+          type: boolean
         external:
           type: boolean
         id:
@@ -16961,6 +17007,8 @@ components:
           $ref: "#/components/schemas/JWKSet"
         jwksUri:
           type: string
+        lightweightJwtSettings:
+          $ref: "#/components/schemas/ApplicationLightweightJwtSettings"
         logoUri:
           type: string
         optInScopeSelection:

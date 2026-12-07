@@ -6,15 +6,17 @@ This document tracks the provider coverage against the bundled Gravitee AM Manag
 
 | Item | Value |
 |------|-------|
-| Target Gravitee AM version | `4.13.8` |
+| Target Gravitee AM version | `4.14.0` |
 | Bundled OpenAPI file | [`docs/openapi.yaml`](openapi.yaml) |
-| Bundled OpenAPI version | `4.13.8` |
+| Bundled OpenAPI version | `4.14.0` |
 | OpenAPI path entries | `213` |
 | Path entries with at least one write verb | `130` |
 | Terraform resources registered | `53` |
 | Terraform data sources registered | `20` |
 
-The [AM 4.13 release notes](https://documentation.gravitee.io/am/releases-and-changelog/release-notes/am-4.13) move external trust to trusted domains, relocate JWKS fetch limits to `keyRetrievalSettings`, and remove application-level password settings. Domain and identity-provider password policies remain. A domain update that names a different `dataPlaneId` is rejected. Compared with 4.12.7, the upstream snapshot grows from 205 paths and 249 schemas to 213 paths and 275 schemas. The 4.13.8 reference keeps those counts. Compared with the 4.13.6 snapshot, `TokenExchangeSettings` gains `allowRefreshTokensFromOtherClients` (schema default true). Path and schema counts are unchanged, so no provider resource changes are required. The domain resource does not model `tokenExchangeSettings` as attributes. A domain update copies the current object through, which keeps `allowRefreshTokensFromOtherClients`; set the block through `settings_json`. `graviteeam_trust_domain` calls the new `/trusted-domains` API. The deprecated `/trust-domains` paths stay in the snapshot and are not called.
+The [AM 4.13 release notes](https://documentation.gravitee.io/am/releases-and-changelog/release-notes/am-4.13) move external trust to trusted domains, relocate JWKS fetch limits to `keyRetrievalSettings`, and remove application-level password settings. Domain and identity-provider password policies remain. A domain update that names a different `dataPlaneId` is rejected. Compared with 4.12.7, the upstream snapshot grows from 205 paths and 249 schemas to 213 paths and 275 schemas. The 4.13.8 reference keeps those counts. Compared with the 4.13.6 snapshot, `TokenExchangeSettings` gains `allowRefreshTokensFromOtherClients` (schema default true). The domain resource does not model `tokenExchangeSettings` as attributes. A domain update copies the current object through, which keeps `allowRefreshTokensFromOtherClients`; set the block through `settings_json`. `graviteeam_trust_domain` calls the new `/trusted-domains` API. The deprecated `/trust-domains` paths stay in the snapshot and are not called.
+
+The [AM 4.14 release notes](https://documentation.gravitee.io/am/releases-and-changelog/release-notes/am-4.14) add lightweight JWT, plugin-configuration encryption, and Automation API ownership metadata. The 4.14.0 reference keeps 213 paths and grows from 275 schemas to 276. The new schema is `ApplicationLightweightJwtSettings` (`enabled`, schema default false, plus `allowedAccessTokenClaims` and `allowedIdTokenClaims`). `ApplicationOAuthSettings` and `PatchApplicationOAuthSettings` gain `lightweightJwtSettings`. `Application` and `ClientSecret` gain read-only `key` and `managedBy` (`NONE` or `AUTOMATION_API`). `CertificateEntity` and `FilteredIdentityProviderInfo` gain `configurationReadable`. No paths were added, removed, or changed, so no provider resource changes are required. `graviteeam_application` does not model lightweight JWT as attributes. Set `oauth.lightweightJwtSettings` through `settings_json`. An application update that does not send `settings` keeps the current settings object. Updates build their own bodies and do not send `key`, `managedBy`, or `configurationReadable`.
 
 The OpenAPI file is a reference snapshot only. Refresh it from the `graviteeio/am-management-api` image with:
 
@@ -215,7 +217,7 @@ These API families expose write operations in the OpenAPI reference but are not 
 
 ### High-Value Resource Candidates
 
-No unclassified resource candidate remains in the 4.13.8 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
+No unclassified resource candidate remains in the 4.14.0 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
 
 ### Read-Like POST Endpoints Not Covered
 
