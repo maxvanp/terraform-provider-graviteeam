@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -93,7 +96,7 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"settings_json": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "JSON object for advanced application settings. The value is merged into the Gravitee AM settings payload; typed blocks such as oauth_settings and mfa_settings override matching keys.",
+				Description: "JSON object for advanced application settings. The value is merged into the Gravitee AM settings payload; typed blocks and nested attributes such as oauth_settings and lightweight_jwt_settings override matching keys.",
 			},
 			"identity_providers": schema.ListAttribute{
 				Optional:    true,
@@ -168,6 +171,30 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 						Optional:    true,
 						Computed:    true,
 						Description: "ID token lifetime in seconds",
+					},
+					"lightweight_jwt_settings": schema.SingleNestedAttribute{
+						Optional:    true,
+						Description: "Lightweight JWT settings for Gravitee AM 4.14. Restricts access, refresh, and ID tokens to reserved protocol claims plus the listed claims. Typed fields override settings_json oauth.lightweightJwtSettings. Omit this attribute to leave the server default out of state.",
+						Attributes: map[string]schema.Attribute{
+							"enabled": schema.BoolAttribute{
+								Optional:    true,
+								Computed:    true,
+								Default:     booldefault.StaticBool(false),
+								Description: "Whether Lightweight JWT is enabled. Gravitee AM defaults this to false.",
+							},
+							"allowed_access_token_claims": schema.ListAttribute{
+								Optional:    true,
+								Description: "Claim names kept in the access and refresh tokens in addition to the reserved claims. A listed claim is kept only if AM issues it. Names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters.",
+								ElementType: types.StringType,
+								Validators:  []validator.List{claimNamesValidator{}},
+							},
+							"allowed_id_token_claims": schema.ListAttribute{
+								Optional:    true,
+								Description: "Claim names kept in the ID token in addition to the reserved claims. A listed claim is kept only if AM issues it. Names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters.",
+								ElementType: types.StringType,
+								Validators:  []validator.List{claimNamesValidator{}},
+							},
+						},
 					},
 				},
 			},
@@ -300,7 +327,7 @@ func (r *ApplicationResource) Update(ctx context.Context, req resource.UpdateReq
 	plan.ID = state.ID
 	plan.ClientSecret = state.ClientSecret
 
-	updateBody, err := r.buildUpdateBody(plan)
+	updateBody, err := r.buildUpdateBodyClearingLightweightJWT(plan, shouldClearLightweightJWT(state, plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid application configuration", err.Error())
 		return
@@ -394,6 +421,10 @@ func (r *ApplicationResource) buildCreateBody(plan ApplicationModel) (map[string
 }
 
 func (r *ApplicationResource) buildUpdateBody(plan ApplicationModel) (map[string]interface{}, error) {
+	return r.buildUpdateBodyClearingLightweightJWT(plan, false)
+}
+
+func (r *ApplicationResource) buildUpdateBodyClearingLightweightJWT(plan ApplicationModel, clearLightweightJWT bool) (map[string]interface{}, error) {
 	body := map[string]interface{}{
 		"name": plan.Name.ValueString(),
 		// DO NOT include "type" in update - it's only valid at creation
@@ -456,6 +487,7 @@ func (r *ApplicationResource) buildUpdateBody(plan ApplicationModel) (map[string
 	if settings == nil {
 		settings = map[string]interface{}{}
 	}
+	jsonHasLightweightJWT := settingsIncludeLightweightJWT(settings)
 
 	// OAuth settings
 	if plan.OAuthSettings != nil {
@@ -507,7 +539,17 @@ func (r *ApplicationResource) buildUpdateBody(plan ApplicationModel) (map[string
 		if !plan.OAuthSettings.IDTokenValiditySeconds.IsNull() && !plan.OAuthSettings.IDTokenValiditySeconds.IsUnknown() {
 			oauth["idTokenValiditySeconds"] = plan.OAuthSettings.IDTokenValiditySeconds.ValueInt64()
 		}
+		if plan.OAuthSettings.LightweightJWT != nil {
+			oauth["lightweightJwtSettings"] = lightweightJWTSettingsToAPI(plan.OAuthSettings.LightweightJWT)
+		}
 		mergeSettingsSection(settings, "oauth", oauth)
+	}
+	// Removing the typed attribute clears a previously stored value. settings_json
+	// still wins when it names the same key, matching the other typed overrides.
+	if clearLightweightJWT && !jsonHasLightweightJWT {
+		mergeSettingsSection(settings, "oauth", map[string]interface{}{
+			"lightweightJwtSettings": clearedLightweightJWTSettings(),
+		})
 	}
 
 	// MFA settings
@@ -715,6 +757,7 @@ func (r *ApplicationResource) readIntoModel(model *ApplicationModel, data map[st
 			model.OAuthSettings.AccessTokenValiditySeconds = readOptionalInt64(oauth, "accessTokenValiditySeconds")
 			model.OAuthSettings.RefreshTokenValiditySeconds = readOptionalInt64(oauth, "refreshTokenValiditySeconds")
 			model.OAuthSettings.IDTokenValiditySeconds = readOptionalInt64(oauth, "idTokenValiditySeconds")
+			readLightweightJWTSettings(model.OAuthSettings, oauth, hydrateImportedSettings)
 		}
 
 		// Read MFA settings when configured, or during the first read after import.
@@ -752,6 +795,60 @@ func (applicationKindValidator) Description(_ context.Context) string {
 
 func (applicationKindValidator) MarkdownDescription(_ context.Context) string {
 	return "kind must be one of: `USER_EMBEDDED`, `HOSTED_DELEGATED`, `AUTONOMOUS`"
+}
+
+type claimNamesValidator struct{}
+
+func (claimNamesValidator) Description(_ context.Context) string {
+	return "claim names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters"
+}
+
+func (claimNamesValidator) MarkdownDescription(_ context.Context) string {
+	return "Claim names must be unique, 1 to 128 characters, and must not have leading or trailing whitespace or control characters."
+}
+
+func (claimNamesValidator) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	seen := make(map[string]struct{}, len(req.ConfigValue.Elements()))
+	for _, element := range req.ConfigValue.Elements() {
+		value, ok := element.(types.String)
+		if !ok || value.IsNull() || value.IsUnknown() {
+			continue
+		}
+		name := value.ValueString()
+		if invalidClaimName(name) {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
+				"Invalid lightweight JWT claim name",
+				"Claim names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters.",
+			)
+			return
+		}
+		if _, dup := seen[name]; dup {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
+				"Invalid lightweight JWT claim name",
+				fmt.Sprintf("Claim name %q is duplicated. Names must be unique.", name),
+			)
+			return
+		}
+		seen[name] = struct{}{}
+	}
+}
+
+func invalidClaimName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > 128 || strings.TrimSpace(name) != name {
+		return true
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func (applicationKindValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
@@ -879,6 +976,114 @@ func jsonStringList(values []interface{}, field string) ([]string, error) {
 		result[i] = stringValue
 	}
 	return result, nil
+}
+
+func shouldClearLightweightJWT(state, plan ApplicationModel) bool {
+	stateSet := state.OAuthSettings != nil && state.OAuthSettings.LightweightJWT != nil
+	planSet := plan.OAuthSettings != nil && plan.OAuthSettings.LightweightJWT != nil
+	return stateSet && !planSet
+}
+
+func settingsIncludeLightweightJWT(settings map[string]interface{}) bool {
+	oauth, ok := settings["oauth"].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	_, ok = oauth["lightweightJwtSettings"]
+	return ok
+}
+
+func lightweightJWTSettingsToAPI(settings *LightweightJWTSettingsModel) map[string]interface{} {
+	body := map[string]interface{}{}
+	if settings == nil {
+		return body
+	}
+	if !settings.Enabled.IsNull() && !settings.Enabled.IsUnknown() {
+		body["enabled"] = settings.Enabled.ValueBool()
+	}
+	if settings.AllowedAccessTokenClaims != nil {
+		body["allowedAccessTokenClaims"] = toStringSliceFromValues(settings.AllowedAccessTokenClaims)
+	}
+	if settings.AllowedIDTokenClaims != nil {
+		body["allowedIdTokenClaims"] = toStringSliceFromValues(settings.AllowedIDTokenClaims)
+	}
+	return body
+}
+
+func clearedLightweightJWTSettings() map[string]interface{} {
+	return map[string]interface{}{
+		"enabled":                  false,
+		"allowedAccessTokenClaims": []string{},
+		"allowedIdTokenClaims":     []string{},
+	}
+}
+
+func readLightweightJWTSettings(model *OAuthSettingsModel, oauth map[string]interface{}, hydrateImport bool) {
+	if model == nil {
+		return
+	}
+	raw, exists := oauth["lightweightJwtSettings"]
+	settings, _ := raw.(map[string]interface{})
+	if !exists || raw == nil {
+		settings = nil
+	}
+	// Server defaults (enabled false and empty allowlists) stay out of state
+	// unless the configuration owns the attribute. Import hydrates only an
+	// active remote value so a default object does not create a perpetual diff.
+	if model.LightweightJWT == nil {
+		if !hydrateImport || !lightweightJWTActive(settings) {
+			return
+		}
+		model.LightweightJWT = &LightweightJWTSettingsModel{}
+	}
+	if settings == nil {
+		model.LightweightJWT.Enabled = types.BoolValue(false)
+		return
+	}
+	model.LightweightJWT.Enabled = readOptionalBool(settings, "enabled")
+	if model.LightweightJWT.Enabled.IsNull() {
+		model.LightweightJWT.Enabled = types.BoolValue(false)
+	}
+	model.LightweightJWT.AllowedAccessTokenClaims = assignClaimNames(model.LightweightJWT.AllowedAccessTokenClaims, settings["allowedAccessTokenClaims"], hydrateImport)
+	model.LightweightJWT.AllowedIDTokenClaims = assignClaimNames(model.LightweightJWT.AllowedIDTokenClaims, settings["allowedIdTokenClaims"], hydrateImport)
+}
+
+func lightweightJWTActive(settings map[string]interface{}) bool {
+	if settings == nil {
+		return false
+	}
+	if enabled, ok := settings["enabled"].(bool); ok && enabled {
+		return true
+	}
+	return claimNamesPresent(settings["allowedAccessTokenClaims"]) || claimNamesPresent(settings["allowedIdTokenClaims"])
+}
+
+func claimNamesPresent(raw interface{}) bool {
+	values, ok := raw.([]interface{})
+	return ok && len(values) > 0
+}
+
+func assignClaimNames(current []types.String, raw interface{}, hydrateImport bool) []types.String {
+	values, ok := raw.([]interface{})
+	if !ok {
+		return current
+	}
+	// An omitted list stays null. Copying a server or settings_json value into
+	// state would plan a diff on every refresh. Import is the exception.
+	if current == nil && !hydrateImport {
+		return nil
+	}
+	if current == nil && len(values) == 0 {
+		return nil
+	}
+	return toStringSlice(values)
+}
+
+func readOptionalBool(data map[string]interface{}, key string) types.Bool {
+	if value, ok := data[key].(bool); ok {
+		return types.BoolValue(value)
+	}
+	return types.BoolNull()
 }
 
 func readOptionalInt64(data map[string]interface{}, key string) types.Int64 {

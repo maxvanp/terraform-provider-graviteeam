@@ -29,14 +29,21 @@ type IdentityProviderRuleModel struct {
 }
 
 type OAuthSettingsModel struct {
-	RedirectURIs                []types.String `tfsdk:"redirect_uris"`
-	PostLogoutRedirectURIs      []types.String `tfsdk:"post_logout_redirect_uris"`
-	GrantTypes                  []types.String `tfsdk:"grant_types"`
-	ResponseTypes               []types.String `tfsdk:"response_types"`
-	Scopes                      []types.String `tfsdk:"scopes"`
-	AccessTokenValiditySeconds  types.Int64    `tfsdk:"access_token_validity_seconds"`
-	RefreshTokenValiditySeconds types.Int64    `tfsdk:"refresh_token_validity_seconds"`
-	IDTokenValiditySeconds      types.Int64    `tfsdk:"id_token_validity_seconds"`
+	RedirectURIs                []types.String               `tfsdk:"redirect_uris"`
+	PostLogoutRedirectURIs      []types.String               `tfsdk:"post_logout_redirect_uris"`
+	GrantTypes                  []types.String               `tfsdk:"grant_types"`
+	ResponseTypes               []types.String               `tfsdk:"response_types"`
+	Scopes                      []types.String               `tfsdk:"scopes"`
+	AccessTokenValiditySeconds  types.Int64                  `tfsdk:"access_token_validity_seconds"`
+	RefreshTokenValiditySeconds types.Int64                  `tfsdk:"refresh_token_validity_seconds"`
+	IDTokenValiditySeconds      types.Int64                  `tfsdk:"id_token_validity_seconds"`
+	LightweightJWT              *LightweightJWTSettingsModel `tfsdk:"lightweight_jwt_settings"`
+}
+
+type LightweightJWTSettingsModel struct {
+	Enabled                  types.Bool     `tfsdk:"enabled"`
+	AllowedAccessTokenClaims []types.String `tfsdk:"allowed_access_token_claims"`
+	AllowedIDTokenClaims     []types.String `tfsdk:"allowed_id_token_claims"`
 }
 
 type MFASettingsModel struct {
