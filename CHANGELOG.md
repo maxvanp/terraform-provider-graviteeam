@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `graviteeam_application` accepts Gravitee AM 4.14 Lightweight JWT settings on `oauth_settings.lightweight_jwt_settings` (`enabled`, `allowed_access_token_claims`, `allowed_id_token_claims`). Typed fields override the same keys in `settings_json`. Omitting the attribute leaves the server default out of state.
+
 ### Changed
 
 - Acceptance stack and documented target bumped to Gravitee AM 4.14.0 (#68, #67).
-- Refresh the bundled OpenAPI reference to 4.14.0. The snapshot still has 213 paths and grows from 275 schemas to 276. `ApplicationLightweightJwtSettings` is new. `Application` and `ClientSecret` gain read-only `key` and `managedBy`. `CertificateEntity` and `FilteredIdentityProviderInfo` gain `configurationReadable`. Provider resources are unchanged. Set lightweight JWT through `settings_json`.
+- Refresh the bundled OpenAPI reference to 4.14.0. The snapshot still has 213 paths and grows from 275 schemas to 276. `ApplicationLightweightJwtSettings` is new. `Application` and `ClientSecret` gain read-only `key` and `managedBy`. `CertificateEntity` and `FilteredIdentityProviderInfo` gain `configurationReadable`. Lightweight JWT is modeled on `graviteeam_application` (see Added).
 - Domain updates keep unmanaged `tokenExchangeSettings`, including `allowRefreshTokensFromOtherClients` (AM 4.13.8, schema default true). Set token exchange settings through `settings_json`.
 - Acceptance stack and documented target bumped to Gravitee AM 4.13.8.
 - Refresh the bundled OpenAPI reference to 4.13.8. The snapshot still has 213 paths and 275 schemas. `TokenExchangeSettings` gains `allowRefreshTokensFromOtherClients`; provider resources are unchanged.

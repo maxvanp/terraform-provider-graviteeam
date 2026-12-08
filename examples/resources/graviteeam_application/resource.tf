@@ -23,6 +23,12 @@ resource "graviteeam_application" "example" {
     access_token_validity_seconds  = 3600
     refresh_token_validity_seconds = 86400
     id_token_validity_seconds      = 3600
+
+    lightweight_jwt_settings = {
+      enabled                     = true
+      allowed_access_token_claims = ["tenant"]
+      allowed_id_token_claims     = ["email", "name"]
+    }
   }
 
   mfa_settings {

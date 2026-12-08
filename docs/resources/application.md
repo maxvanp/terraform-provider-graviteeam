@@ -38,6 +38,12 @@ resource "graviteeam_application" "example" {
     access_token_validity_seconds  = 3600
     refresh_token_validity_seconds = 86400
     id_token_validity_seconds      = 3600
+
+    lightweight_jwt_settings = {
+      enabled                     = true
+      allowed_access_token_claims = ["tenant"]
+      allowed_id_token_claims     = ["email", "name"]
+    }
   }
 
   mfa_settings {
@@ -87,7 +93,7 @@ resource "graviteeam_application" "example" {
 - `metadata_json` (String) JSON object for application metadata. Object values are sent to the Gravitee AM metadata payload.
 - `mfa_settings` (Block, Optional) MFA settings (see [below for nested schema](#nestedblock--mfa_settings))
 - `oauth_settings` (Block, Optional) OAuth2/OIDC settings (see [below for nested schema](#nestedblock--oauth_settings))
-- `settings_json` (String, Sensitive) JSON object for advanced application settings. The value is merged into the Gravitee AM settings payload; typed blocks such as oauth_settings and mfa_settings override matching keys.
+- `settings_json` (String, Sensitive) JSON object for advanced application settings. The value is merged into the Gravitee AM settings payload; typed blocks and nested attributes such as oauth_settings and lightweight_jwt_settings override matching keys.
 
 ### Read-Only
 
@@ -125,8 +131,18 @@ Optional:
 - `access_token_validity_seconds` (Number) Access token lifetime in seconds
 - `grant_types` (List of String) Allowed grant types
 - `id_token_validity_seconds` (Number) ID token lifetime in seconds
+- `lightweight_jwt_settings` (Attributes) Lightweight JWT settings for Gravitee AM 4.14. Restricts access, refresh, and ID tokens to reserved protocol claims plus the listed claims. Typed fields override settings_json oauth.lightweightJwtSettings. Omit this attribute to leave the server default out of state. (see [below for nested schema](#nestedatt--oauth_settings--lightweight_jwt_settings))
 - `post_logout_redirect_uris` (List of String) Allowed post-logout redirect URIs
 - `redirect_uris` (List of String) Allowed redirect URIs
 - `refresh_token_validity_seconds` (Number) Refresh token lifetime in seconds
 - `response_types` (List of String) Allowed response types
 - `scopes` (List of String) Allowed OAuth2/OIDC scopes (e.g. openid, profile, email)
+
+<a id="nestedatt--oauth_settings--lightweight_jwt_settings"></a>
+### Nested Schema for `oauth_settings.lightweight_jwt_settings`
+
+Optional:
+
+- `allowed_access_token_claims` (List of String) Claim names kept in the access and refresh tokens in addition to the reserved claims. A listed claim is kept only if AM issues it. Names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters.
+- `allowed_id_token_claims` (List of String) Claim names kept in the ID token in addition to the reserved claims. A listed claim is kept only if AM issues it. Names must be unique, 1 to 128 characters, without leading or trailing whitespace or control characters.
+- `enabled` (Boolean) Whether Lightweight JWT is enabled. Gravitee AM defaults this to false.

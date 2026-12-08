@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -35,6 +37,9 @@ func TestSchemaAttributes(t *testing.T) {
 
 	var resp resource.SchemaResponse
 	NewApplicationResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	if diags := resp.Schema.ValidateImplementation(context.Background()); diags.HasError() {
+		t.Fatalf("schema implementation: %v", diags)
+	}
 
 	for _, name := range []string{"domain_id", "name", "type"} {
 		attr, ok := resp.Schema.Attributes[name]
@@ -78,6 +83,28 @@ func TestSchemaAttributes(t *testing.T) {
 	for _, name := range []string{"identity_provider_rule", "oauth_settings", "mfa_settings"} {
 		if _, ok := resp.Schema.Blocks[name]; !ok {
 			t.Fatalf("missing schema block %q", name)
+		}
+	}
+
+	oauthBlock, ok := resp.Schema.Blocks["oauth_settings"].(resourceschema.SingleNestedBlock)
+	if !ok {
+		t.Fatal("oauth_settings should be a single nested block")
+	}
+	lightweight, ok := oauthBlock.Attributes["lightweight_jwt_settings"].(resourceschema.SingleNestedAttribute)
+	if !ok {
+		t.Fatal("lightweight_jwt_settings should be a single nested attribute")
+	}
+	if !lightweight.IsOptional() || lightweight.IsComputed() || lightweight.IsRequired() {
+		t.Fatal("lightweight_jwt_settings should be optional and not computed")
+	}
+	enabled, ok := lightweight.Attributes["enabled"].(resourceschema.BoolAttribute)
+	if !ok || !enabled.IsOptional() || !enabled.IsComputed() {
+		t.Fatal("lightweight_jwt_settings.enabled should be optional and computed")
+	}
+	for _, name := range []string{"allowed_access_token_claims", "allowed_id_token_claims"} {
+		attr, ok := lightweight.Attributes[name].(resourceschema.ListAttribute)
+		if !ok || !attr.IsOptional() || attr.IsComputed() || attr.IsRequired() {
+			t.Fatalf("%s should be an optional list", name)
 		}
 	}
 }
@@ -185,6 +212,130 @@ func TestApplicationBuildUpdateBodyMergesSettingsJSONWithTypedBlocks(t *testing.
 	}
 	if !reflect.DeepEqual(oauth["grantTypes"], []string{"authorization_code"}) {
 		t.Fatalf("expected typed grant types to be merged, got %#v", oauth["grantTypes"])
+	}
+}
+
+func TestApplicationBuildUpdateBodyLightweightJWTOverridesSettingsJSON(t *testing.T) {
+	t.Parallel()
+
+	resource := &ApplicationResource{}
+	plan := ApplicationModel{
+		Name: types.StringValue("test-app"),
+		SettingsJSON: types.StringValue(`{
+			"oauth": {
+				"forcePKCE": true,
+				"lightweightJwtSettings": {
+					"enabled": false,
+					"allowedAccessTokenClaims": ["from-json"],
+					"allowedIdTokenClaims": ["from-json-id"]
+				}
+			}
+		}`),
+		OAuthSettings: &OAuthSettingsModel{
+			RedirectURIs: []types.String{types.StringValue("https://example.com/callback")},
+			LightweightJWT: &LightweightJWTSettingsModel{
+				Enabled:                  types.BoolValue(true),
+				AllowedAccessTokenClaims: []types.String{types.StringValue("tenant")},
+			},
+		},
+	}
+
+	body, err := resource.buildUpdateBody(plan)
+	if err != nil {
+		t.Fatalf("build update body: %v", err)
+	}
+	oauth := body["settings"].(map[string]interface{})["oauth"].(map[string]interface{})
+	if oauth["forcePKCE"] != true {
+		t.Fatalf("forcePKCE = %#v", oauth["forcePKCE"])
+	}
+	jwt, ok := oauth["lightweightJwtSettings"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("lightweightJwtSettings = %#v", oauth["lightweightJwtSettings"])
+	}
+	if jwt["enabled"] != true {
+		t.Fatalf("enabled = %#v, want typed true", jwt["enabled"])
+	}
+	if !reflect.DeepEqual(jwt["allowedAccessTokenClaims"], []string{"tenant"}) {
+		t.Fatalf("access claims = %#v", jwt["allowedAccessTokenClaims"])
+	}
+	if !reflect.DeepEqual(jwt["allowedIdTokenClaims"], []interface{}{"from-json-id"}) {
+		t.Fatalf("id claims = %#v, want settings_json value kept", jwt["allowedIdTokenClaims"])
+	}
+}
+
+func TestApplicationBuildUpdateBodyClearsLightweightJWTWhenTypedAttributeRemoved(t *testing.T) {
+	t.Parallel()
+
+	resource := &ApplicationResource{}
+	state := ApplicationModel{
+		OAuthSettings: &OAuthSettingsModel{
+			LightweightJWT: &LightweightJWTSettingsModel{Enabled: types.BoolValue(true)},
+		},
+	}
+	plan := ApplicationModel{
+		Name: types.StringValue("test-app"),
+		OAuthSettings: &OAuthSettingsModel{
+			RedirectURIs: []types.String{types.StringValue("https://example.com/callback")},
+		},
+	}
+	if !shouldClearLightweightJWT(state, plan) {
+		t.Fatal("removing the typed attribute should clear the stored setting")
+	}
+	if shouldClearLightweightJWT(state, state) {
+		t.Fatal("keeping the typed attribute should not clear it")
+	}
+
+	body, err := resource.buildUpdateBodyClearingLightweightJWT(plan, true)
+	if err != nil {
+		t.Fatalf("build update body: %v", err)
+	}
+	oauth := body["settings"].(map[string]interface{})["oauth"].(map[string]interface{})
+	if !reflect.DeepEqual(oauth["redirectUris"], []string{"https://example.com/callback"}) {
+		t.Fatalf("redirect URIs = %#v", oauth["redirectUris"])
+	}
+	if !reflect.DeepEqual(oauth["lightweightJwtSettings"], clearedLightweightJWTSettings()) {
+		t.Fatalf("lightweightJwtSettings = %#v", oauth["lightweightJwtSettings"])
+	}
+
+	kept := ApplicationModel{
+		Name: types.StringValue("test-app"),
+		SettingsJSON: types.StringValue(`{
+			"oauth": {
+				"lightweightJwtSettings": {"enabled": true, "allowedAccessTokenClaims": ["from-json"]}
+			}
+		}`),
+		OAuthSettings: &OAuthSettingsModel{},
+	}
+	body, err = resource.buildUpdateBodyClearingLightweightJWT(kept, true)
+	if err != nil {
+		t.Fatalf("build update body with settings_json: %v", err)
+	}
+	oauth = body["settings"].(map[string]interface{})["oauth"].(map[string]interface{})
+	jwt := oauth["lightweightJwtSettings"].(map[string]interface{})
+	if jwt["enabled"] != true {
+		t.Fatalf("settings_json enabled = %#v", jwt["enabled"])
+	}
+	if !reflect.DeepEqual(jwt["allowedAccessTokenClaims"], []interface{}{"from-json"}) {
+		t.Fatalf("settings_json claims = %#v", jwt["allowedAccessTokenClaims"])
+	}
+}
+
+func TestApplicationBuildUpdateBodyOmitsUnsetLightweightJWT(t *testing.T) {
+	t.Parallel()
+
+	resource := &ApplicationResource{}
+	body, err := resource.buildUpdateBody(ApplicationModel{
+		Name: types.StringValue("test-app"),
+		OAuthSettings: &OAuthSettingsModel{
+			GrantTypes: []types.String{types.StringValue("authorization_code")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("build update body: %v", err)
+	}
+	oauth := body["settings"].(map[string]interface{})["oauth"].(map[string]interface{})
+	if _, ok := oauth["lightweightJwtSettings"]; ok {
+		t.Fatalf("unset lightweight JWT was sent: %#v", oauth["lightweightJwtSettings"])
 	}
 }
 
@@ -511,6 +662,11 @@ func TestApplicationReadIntoModelHydratesTypedSettingsAfterImport(t *testing.T) 
 				"accessTokenValiditySeconds":  float64(3600),
 				"refreshTokenValiditySeconds": float64(7200),
 				"idTokenValiditySeconds":      float64(3600),
+				"lightweightJwtSettings": map[string]interface{}{
+					"enabled":                  false,
+					"allowedAccessTokenClaims": []interface{}{},
+					"allowedIdTokenClaims":     []interface{}{},
+				},
 			},
 			"mfa": map[string]interface{}{
 				"enroll":    map[string]interface{}{"type": "optional"},
@@ -527,6 +683,133 @@ func TestApplicationReadIntoModelHydratesTypedSettingsAfterImport(t *testing.T) 
 	}
 	if got, want := model.MFASettings.Challenge.ValueString(), "REQUIRED"; got != want {
 		t.Fatalf("MFA challenge = %q, want %q", got, want)
+	}
+	if model.OAuthSettings.LightweightJWT != nil {
+		t.Fatalf("default lightweight JWT should stay unset on import, got %#v", model.OAuthSettings.LightweightJWT)
+	}
+}
+
+func TestApplicationReadIntoModelHydratesActiveLightweightJWTAfterImport(t *testing.T) {
+	t.Parallel()
+
+	resource := &ApplicationResource{}
+	model := &ApplicationModel{Name: types.StringNull()}
+
+	resource.readIntoModel(model, map[string]interface{}{
+		"name": "imported-app",
+		"settings": map[string]interface{}{
+			"oauth": map[string]interface{}{
+				"lightweightJwtSettings": map[string]interface{}{
+					"enabled":                  true,
+					"allowedAccessTokenClaims": []interface{}{"tenant"},
+					"allowedIdTokenClaims":     []interface{}{"email", "name"},
+				},
+			},
+		},
+	})
+
+	if model.OAuthSettings == nil || model.OAuthSettings.LightweightJWT == nil {
+		t.Fatalf("active lightweight JWT was not imported: %#v", model.OAuthSettings)
+	}
+	jwt := model.OAuthSettings.LightweightJWT
+	if !jwt.Enabled.ValueBool() {
+		t.Fatal("enabled should be true")
+	}
+	if !reflect.DeepEqual(jwt.AllowedAccessTokenClaims, []types.String{types.StringValue("tenant")}) {
+		t.Fatalf("access claims = %#v", jwt.AllowedAccessTokenClaims)
+	}
+	if !reflect.DeepEqual(jwt.AllowedIDTokenClaims, []types.String{types.StringValue("email"), types.StringValue("name")}) {
+		t.Fatalf("id claims = %#v", jwt.AllowedIDTokenClaims)
+	}
+}
+
+func TestApplicationReadIntoModelMapsConfiguredLightweightJWTAndIgnoresDefaults(t *testing.T) {
+	t.Parallel()
+
+	resource := &ApplicationResource{}
+	configured := &ApplicationModel{
+		Name: types.StringValue("app"),
+		OAuthSettings: &OAuthSettingsModel{
+			LightweightJWT: &LightweightJWTSettingsModel{
+				Enabled:              types.BoolValue(true),
+				AllowedIDTokenClaims: []types.String{types.StringValue("old")},
+			},
+		},
+	}
+	resource.readIntoModel(configured, map[string]interface{}{
+		"settings": map[string]interface{}{
+			"oauth": map[string]interface{}{
+				"lightweightJwtSettings": map[string]interface{}{
+					"allowedAccessTokenClaims": []interface{}{"from-server"},
+					"allowedIdTokenClaims":     []interface{}{"email"},
+				},
+			},
+		},
+	})
+	jwt := configured.OAuthSettings.LightweightJWT
+	if jwt == nil || jwt.Enabled.ValueBool() {
+		t.Fatalf("enabled = %#v, want false when the API omits it", jwt)
+	}
+	if jwt.AllowedAccessTokenClaims != nil {
+		t.Fatalf("unset access claims should stay null, got %#v", jwt.AllowedAccessTokenClaims)
+	}
+	if !reflect.DeepEqual(jwt.AllowedIDTokenClaims, []types.String{types.StringValue("email")}) {
+		t.Fatalf("id claims = %#v", jwt.AllowedIDTokenClaims)
+	}
+
+	unset := &ApplicationModel{
+		Name:          types.StringValue("app"),
+		OAuthSettings: &OAuthSettingsModel{},
+	}
+	resource.readIntoModel(unset, map[string]interface{}{
+		"settings": map[string]interface{}{
+			"oauth": map[string]interface{}{
+				"lightweightJwtSettings": map[string]interface{}{
+					"enabled":                  false,
+					"allowedAccessTokenClaims": []interface{}{},
+					"allowedIdTokenClaims":     []interface{}{},
+				},
+			},
+		},
+	})
+	if unset.OAuthSettings.LightweightJWT != nil {
+		t.Fatalf("server default should stay out of state, got %#v", unset.OAuthSettings.LightweightJWT)
+	}
+}
+
+func TestClaimNamesValidator(t *testing.T) {
+	t.Parallel()
+
+	claimValidator := claimNamesValidator{}
+	for _, name := range []string{"email", "custom:tenant", "a"} {
+		list, diags := types.ListValueFrom(context.Background(), types.StringType, []string{name, "profile"})
+		if diags.HasError() {
+			t.Fatalf("list value: %#v", diags)
+		}
+		resp := &validator.ListResponse{}
+		claimValidator.ValidateList(context.Background(), validator.ListRequest{ConfigValue: list}, resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("claim %q should be valid: %#v", name, resp.Diagnostics)
+		}
+	}
+
+	tooLong := strings.Repeat("a", 129)
+	for _, claims := range [][]string{{" email"}, {"email "}, {"email\n"}, {""}, {tooLong}, {"email", "email"}} {
+		list, diags := types.ListValueFrom(context.Background(), types.StringType, claims)
+		if diags.HasError() {
+			t.Fatalf("list value: %#v", diags)
+		}
+		resp := &validator.ListResponse{}
+		claimValidator.ValidateList(context.Background(), validator.ListRequest{ConfigValue: list}, resp)
+		if !resp.Diagnostics.HasError() {
+			t.Fatalf("claims %#v should be rejected", claims)
+		}
+	}
+
+	nullResp := &validator.ListResponse{}
+	claimValidator.ValidateList(context.Background(), validator.ListRequest{ConfigValue: types.ListNull(types.StringType)}, nullResp)
+	if nullResp.Diagnostics.HasError() {
+		t.Fatalf("null list should be valid: %#v", nullResp.Diagnostics)
 	}
 }
 
@@ -1514,6 +1797,11 @@ func invalidApplicationRaw() tftypes.Value {
 		"selection_rule": tftypes.String,
 		"priority":       tftypes.Number,
 	}}
+	lightweightJWTType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"enabled":                     tftypes.Bool,
+		"allowed_access_token_claims": stringList,
+		"allowed_id_token_claims":     stringList,
+	}}
 	oauthSettingsType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
 		"redirect_uris":                  stringList,
 		"post_logout_redirect_uris":      stringList,
@@ -1523,6 +1811,7 @@ func invalidApplicationRaw() tftypes.Value {
 		"access_token_validity_seconds":  tftypes.Number,
 		"refresh_token_validity_seconds": tftypes.Number,
 		"id_token_validity_seconds":      tftypes.Number,
+		"lightweight_jwt_settings":       lightweightJWTType,
 	}}
 	mfaSettingsType := tftypes.Object{AttributeTypes: map[string]tftypes.Type{
 		"enrollment": tftypes.String,
