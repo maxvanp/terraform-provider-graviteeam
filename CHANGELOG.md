@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade `golang.org/x/net` from v0.62.0 to v0.64.0 and Go from 1.27.4 to 1.27.5 so `govulncheck ./...` is clean (GO-2026-7052 / CVE-2026-97047)
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
