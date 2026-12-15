@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-15
+
 ### Changed
 
 - Acceptance tests and docs now target Gravitee AM 4.14.3 (#74, #73).
 - Refresh the bundled OpenAPI reference to 4.14.3. The snapshot still has 213 paths and 276 schemas. `OIDCSettings` and `PatchOIDCSettings` gain `allowAllToolScopes` (boolean; new domains default to false). Domain updates copy the current `oidc` object, so the field is kept. Set it through `settings_json`. Provider resources are unchanged.
+- Update the local installation version and usage example to 0.3.1
 
 ### Security
 

@@ -74,7 +74,7 @@ terraform {
   required_providers {
     graviteeam = {
       source  = "maxvanp/graviteeam"
-      version = "0.3.0"
+      version = "0.3.1"
     }
   }
 }
