@@ -17,7 +17,7 @@
 openapi: 3.0.1
 info:
   title: Gravitee.io - Access Management API
-  version: 4.14.0
+  version: 4.14.3
 servers:
 - url: /management
 security:
@@ -16557,6 +16557,11 @@ components:
       description: "OpenID Connect configuration for the domain, including dynamic\
         \ client registration, security profile, and logout settings."
       properties:
+        allowAllToolScopes:
+          type: boolean
+          description: "When true, the gateway grants the MCP tool scopes of a protected\
+            \ resource named in the request without checking the application scope\
+            \ settings. Recommended value is false. New domains default to false."
         cibaSettings:
           $ref: "#/components/schemas/CIBASettings"
         cimdSettings:
@@ -17610,6 +17615,11 @@ components:
     PatchOIDCSettings:
       type: object
       properties:
+        allowAllToolScopes:
+          type: boolean
+          description: "When true, the gateway grants the MCP tool scopes of a protected\
+            \ resource named in the request without checking the application scope\
+            \ settings. Recommended value is false. New domains default to false."
         cibaSettings:
           $ref: "#/components/schemas/PatchCIBASettings"
         cimdSettings:
