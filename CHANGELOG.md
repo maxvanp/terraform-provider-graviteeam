@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Acceptance tests and docs now target Gravitee AM 4.14.3 (#74, #73).
+- Refresh the bundled OpenAPI reference to 4.14.3. The snapshot still has 213 paths and 276 schemas. `OIDCSettings` and `PatchOIDCSettings` gain `allowAllToolScopes` (boolean; new domains default to false). Domain updates copy the current `oidc` object, so the field is kept. Set it through `settings_json`. Provider resources are unchanged.
+
 ### Security
 
 - Upgrade `golang.org/x/net` from v0.62.0 to v0.64.0 and Go from 1.27.4 to 1.27.5 so `govulncheck ./...` is clean (GO-2026-7052 / CVE-2026-97047)
