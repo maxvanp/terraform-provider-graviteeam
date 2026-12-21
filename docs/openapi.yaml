@@ -17,7 +17,7 @@
 openapi: 3.0.1
 info:
   title: Gravitee.io - Access Management API
-  version: 4.14.3
+  version: 4.14.7
 servers:
 - url: /management
 security:
@@ -750,7 +750,7 @@ paths:
       - alerts
       - domain
     get:
-      description: "Get an alert notifier by its id. User must have DOMAIN_ALERT_NOTIFIER[LIST]\
+      description: "Get an alert notifier by its id. User must have DOMAIN_ALERT_NOTIFIER[READ]\
         \ permission on the specified domain, environment or organization."
       operationId: getAlertNotifier
       parameters:
@@ -14256,6 +14256,12 @@ components:
           type: boolean
         openDynamicClientRegistrationEnabled:
           type: boolean
+        restrictEphemeralPortsToIpLiterals:
+          type: boolean
+          default: false
+          description: "Whether a loopback redirect URI accepts any port only for\
+            \ loopback IP literals (127.0.0.1, [::1]); localhost then requires the\
+            \ registered port."
       title: Client registration settings
     ClientSecret:
       type: object
@@ -16561,7 +16567,9 @@ components:
           type: boolean
           description: "When true, the gateway grants the MCP tool scopes of a protected\
             \ resource named in the request without checking the application scope\
-            \ settings. Recommended value is false. New domains default to false."
+            \ settings. Recommended value is false. New domains default to false.\
+            \ When not set (domains created before this setting existed), the gateway\
+            \ treats it as true."
         cibaSettings:
           $ref: "#/components/schemas/CIBASettings"
         cimdSettings:
@@ -17356,6 +17364,8 @@ components:
         openDynamicClientRegistrationEnabled:
           type: boolean
           writeOnly: true
+        restrictEphemeralPortsToIpLiterals:
+          type: boolean
     PatchDPoPSettings:
       type: object
       properties:

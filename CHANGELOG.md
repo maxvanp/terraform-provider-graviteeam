@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Acceptance tests and docs now target Gravitee AM 4.14.7. The acceptance images move from 4.14.6 (#78, #79) to 4.14.7.
+- Refresh the bundled OpenAPI reference to 4.14.7. The snapshot still has 213 paths and 276 schemas. No paths or schemas were added or removed. Compared with 4.14.3, `ClientRegistrationSettings` and `PatchClientRegistrationSettings` gain `restrictEphemeralPortsToIpLiterals` (boolean; schema default false). A loopback redirect URI accepts any port only for loopback IP literals (`127.0.0.1`, `[::1]`); `localhost` then requires the registered port. The domain resource does not model the field. A domain update copies the current `clientRegistrationSettings` object and only overwrites the modeled flags, so the field is kept. Set it through `settings_json`. A create omits it, so a new domain keeps the server default. The get-alert-notifier description now requires `DOMAIN_ALERT_NOTIFIER[READ]` instead of `[LIST]`. Compared with 4.14.6, the only further change is the `OIDCSettings.allowAllToolScopes` description: when the value is not set (domains created before the setting existed), the gateway treats it as true. New domains still default to false. A domain update copies the current `oidc` object and does not write this field, so an absent value stays absent. Provider resources are unchanged.
+
+### Fixed
+
+- `scripts/openapi/extract_image.py` follows Docker Hub blob redirects without forwarding the registry bearer token. Docker Hub returns a pre-signed S3 URL, and sending `Authorization` with that URL makes the download fail, so the Linux fallback in `scripts/update-openapi.sh` could not refresh the snapshot.
+
 ## [0.3.1] - 2026-12-15
 
 ### Changed
