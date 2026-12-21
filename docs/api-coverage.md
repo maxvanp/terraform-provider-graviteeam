@@ -6,9 +6,9 @@ This document tracks the provider coverage against the bundled Gravitee AM Manag
 
 | Item | Value |
 |------|-------|
-| Target Gravitee AM version | `4.14.6` |
+| Target Gravitee AM version | `4.14.7` |
 | Bundled OpenAPI file | [`docs/openapi.yaml`](openapi.yaml) |
-| Bundled OpenAPI version | `4.14.6` |
+| Bundled OpenAPI version | `4.14.7` |
 | OpenAPI path entries | `213` |
 | Path entries with at least one write verb | `130` |
 | Terraform resources registered | `53` |
@@ -20,7 +20,7 @@ The [AM 4.14 release notes](https://documentation.gravitee.io/am/releases-and-ch
 
 Compared with that 4.14.0 snapshot, the 4.14.3 reference keeps 213 paths and 276 schemas. `OIDCSettings` and `PatchOIDCSettings` gain `allowAllToolScopes` (boolean; recommended value false, and new domains default to false). No paths were added, removed, or changed. The domain resource does not model `oidc.allowAllToolScopes` as an attribute. A domain update copies the current `oidc` object through, which keeps `allowAllToolScopes`; set it through `settings_json`.
 
-Compared with that 4.14.3 snapshot, the 4.14.6 reference keeps 213 paths and 276 schemas. `ClientRegistrationSettings` and `PatchClientRegistrationSettings` gain `restrictEphemeralPortsToIpLiterals` (boolean; schema default false on `ClientRegistrationSettings`). A loopback redirect URI accepts any port only for loopback IP literals (`127.0.0.1`, `[::1]`); `localhost` then requires the registered port. No paths were added, removed, or changed. The get-alert-notifier operation description now names `DOMAIN_ALERT_NOTIFIER[READ]` instead of `[LIST]`. The domain resource does not model `oidc.clientRegistrationSettings.restrictEphemeralPortsToIpLiterals`. A domain update copies the current `clientRegistrationSettings` object and only overwrites the modeled flags, so the field is kept. Set it through `settings_json`. A create sends only the modeled client-registration flags, so the field stays at the server default.
+Compared with that 4.14.3 snapshot, the 4.14.7 reference keeps 213 paths and 276 schemas. `ClientRegistrationSettings` and `PatchClientRegistrationSettings` gain `restrictEphemeralPortsToIpLiterals` (boolean; schema default false on `ClientRegistrationSettings`). A loopback redirect URI accepts any port only for loopback IP literals (`127.0.0.1`, `[::1]`); `localhost` then requires the registered port. No paths were added, removed, or changed. The get-alert-notifier operation description now names `DOMAIN_ALERT_NOTIFIER[READ]` instead of `[LIST]`. The domain resource does not model `oidc.clientRegistrationSettings.restrictEphemeralPortsToIpLiterals`. A domain update copies the current `clientRegistrationSettings` object and only overwrites the modeled flags, so the field is kept. Set it through `settings_json`. A create sends only the modeled client-registration flags, so the field stays at the server default. Compared with the 4.14.6 snapshot, the only further change is the `OIDCSettings.allowAllToolScopes` description: when the value is not set, which is the case for domains created before the setting existed, the gateway treats it as true. New domains still default to false. A domain update copies the current `oidc` object and does not write `allowAllToolScopes`, so an absent value stays absent.
 
 The OpenAPI file is a reference snapshot only. Refresh it from the `graviteeio/am-management-api` image with:
 
@@ -221,7 +221,7 @@ These API families expose write operations in the OpenAPI reference but are not 
 
 ### High-Value Resource Candidates
 
-No unclassified resource candidate remains in the 4.14.6 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
+No unclassified resource candidate remains in the 4.14.7 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
 
 ### Read-Like POST Endpoints Not Covered
 

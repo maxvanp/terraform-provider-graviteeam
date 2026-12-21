@@ -17,7 +17,7 @@
 openapi: 3.0.1
 info:
   title: Gravitee.io - Access Management API
-  version: 4.14.6
+  version: 4.14.7
 servers:
 - url: /management
 security:
@@ -16567,7 +16567,9 @@ components:
           type: boolean
           description: "When true, the gateway grants the MCP tool scopes of a protected\
             \ resource named in the request without checking the application scope\
-            \ settings. Recommended value is false. New domains default to false."
+            \ settings. Recommended value is false. New domains default to false.\
+            \ When not set (domains created before this setting existed), the gateway\
+            \ treats it as true."
         cibaSettings:
           $ref: "#/components/schemas/CIBASettings"
         cimdSettings:
