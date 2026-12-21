@@ -6,9 +6,9 @@ This document tracks the provider coverage against the bundled Gravitee AM Manag
 
 | Item | Value |
 |------|-------|
-| Target Gravitee AM version | `4.14.3` |
+| Target Gravitee AM version | `4.14.6` |
 | Bundled OpenAPI file | [`docs/openapi.yaml`](openapi.yaml) |
-| Bundled OpenAPI version | `4.14.3` |
+| Bundled OpenAPI version | `4.14.6` |
 | OpenAPI path entries | `213` |
 | Path entries with at least one write verb | `130` |
 | Terraform resources registered | `53` |
@@ -19,6 +19,8 @@ The [AM 4.13 release notes](https://documentation.gravitee.io/am/releases-and-ch
 The [AM 4.14 release notes](https://documentation.gravitee.io/am/releases-and-changelog/release-notes/am-4.14) add lightweight JWT, plugin-configuration encryption, and Automation API ownership metadata. Compared with 4.13.8, the 4.14.0 snapshot keeps 213 paths and grows from 275 schemas to 276. The new schema is `ApplicationLightweightJwtSettings` (`enabled`, schema default false, plus `allowedAccessTokenClaims` and `allowedIdTokenClaims`). `ApplicationOAuthSettings` and `PatchApplicationOAuthSettings` gain `lightweightJwtSettings`. `Application` and `ClientSecret` gain read-only `key` and `managedBy` (`NONE` or `AUTOMATION_API`). `CertificateEntity` and `FilteredIdentityProviderInfo` gain `configurationReadable`. No paths were added, removed, or changed. `graviteeam_application` models `ApplicationLightweightJwtSettings` as the optional `oauth_settings.lightweight_jwt_settings` attribute (`enabled`, `allowed_access_token_claims`, `allowed_id_token_claims`). Typed fields override the same keys in `settings_json`. Omitting the attribute leaves the server default out of Terraform state. An application update that does not send `settings` keeps the current settings object. Updates build their own bodies and do not send `key`, `managedBy`, or `configurationReadable`.
 
 Compared with that 4.14.0 snapshot, the 4.14.3 reference keeps 213 paths and 276 schemas. `OIDCSettings` and `PatchOIDCSettings` gain `allowAllToolScopes` (boolean; recommended value false, and new domains default to false). No paths were added, removed, or changed. The domain resource does not model `oidc.allowAllToolScopes` as an attribute. A domain update copies the current `oidc` object through, which keeps `allowAllToolScopes`; set it through `settings_json`.
+
+Compared with that 4.14.3 snapshot, the 4.14.6 reference keeps 213 paths and 276 schemas. `ClientRegistrationSettings` and `PatchClientRegistrationSettings` gain `restrictEphemeralPortsToIpLiterals` (boolean; schema default false on `ClientRegistrationSettings`). A loopback redirect URI accepts any port only for loopback IP literals (`127.0.0.1`, `[::1]`); `localhost` then requires the registered port. No paths were added, removed, or changed. The get-alert-notifier operation description now names `DOMAIN_ALERT_NOTIFIER[READ]` instead of `[LIST]`. The domain resource does not model `oidc.clientRegistrationSettings.restrictEphemeralPortsToIpLiterals`. A domain update copies the current `clientRegistrationSettings` object and only overwrites the modeled flags, so the field is kept. Set it through `settings_json`. A create sends only the modeled client-registration flags, so the field stays at the server default.
 
 The OpenAPI file is a reference snapshot only. Refresh it from the `graviteeio/am-management-api` image with:
 
@@ -219,7 +221,7 @@ These API families expose write operations in the OpenAPI reference but are not 
 
 ### High-Value Resource Candidates
 
-No unclassified resource candidate remains in the 4.14.3 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
+No unclassified resource candidate remains in the 4.14.6 audit. `graviteeam_trust_domain` covers `domain:trusted-domains`. The deprecated `domain:trust-domains` API and the new protected-resource flow list stay unmanaged and are listed below.
 
 ### Read-Like POST Endpoints Not Covered
 

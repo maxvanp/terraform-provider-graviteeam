@@ -119,25 +119,47 @@ def platform_manifest(index: dict, auth: str, version: str) -> dict:
     fail(f"graviteeio/am-management-api:{version} has no linux/{arch} image")
 
 
+class _RejectRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Surface the redirect so the caller can drop Authorization. The default
+        # handler copies that header onto Docker Hub's pre-signed S3 URL, and
+        # S3 rejects the request.
+        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+
+
 def download_blob(auth: str, digest: str, dest) -> None:
     algo, _, hexdigest = digest.partition(":")
     if algo != "sha256" or not hexdigest:
         fail(f"unsupported blob digest {digest}")
-    request = urllib.request.Request(
-        f"{REGISTRY}/v2/{REPO}/blobs/{digest}",
-        headers={"Authorization": f"Bearer {auth}"},
-    )
+    opener = urllib.request.build_opener(_RejectRedirect)
+    url = f"{REGISTRY}/v2/{REPO}/blobs/{digest}"
+    headers = {"Authorization": f"Bearer {auth}"}
     digest_hash = hashlib.sha256()
-    try:
-        with urllib.request.urlopen(request, timeout=300) as response:
+    for _ in range(5):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            response = opener.open(request, timeout=300)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get("Location")
+                if not location:
+                    fail(f"blob {digest} redirect {exc.code} has no Location")
+                url = urllib.request.urljoin(exc.url or url, location)
+                headers = {}
+                continue
+            fail(f"blob {digest} returned HTTP {exc.code}")
+        try:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
                     break
                 digest_hash.update(chunk)
                 dest.write(chunk)
-    except urllib.error.HTTPError as exc:
-        fail(f"blob {digest} returned HTTP {exc.code}")
+        finally:
+            response.close()
+        break
+    else:
+        fail(f"blob {digest} exceeded redirect limit")
     actual = digest_hash.hexdigest()
     if actual != hexdigest:
         fail(f"blob {digest} checksum mismatch ({actual})")
